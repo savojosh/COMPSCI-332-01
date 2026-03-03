@@ -30,59 +30,101 @@ testSet = CIFAR10(
 trainLoader = DataLoader(trainSet, batch_size=4, shuffle=True)
 testLoader = DataLoader(testSet, batch_size=4, shuffle=False)
 
+#-------------[ MODULE CLASS(ES) ]-------------#
+
+class KResult:
+
+    #-------------[ CONSTRUCTOR(S) ]-------------#
+
+    def __init__(self, k: int):
+        self.k = k
+        self.correct = 0
+        self._predictions = []
+        self._heap = []
+
+    #-------------[ GENERAL FUNCTION(S) ]-------------#
+
+    def __str__(self):
+        return str(self.k)
+
+    def printPredictions(self) -> None:
+        for p, e in self._predictions:
+            print(f"Predicted: {p}, Expected: {e}")
+
+    def printSummary(self, testSize: int) -> None:
+        print(f"{self.k:02}NN | Accuracy: {self.correct} / {testSize} = {self.correct / testSize * 100:.2f}%")
+
+    def fullPrint(self, testSize: int) -> None:
+        print(f"k = {str(self)}")
+        self.printPredictions()
+        self.printSummary(testSize)
+
+    #-------------[ TEST INSTANCE SPECIFIC FUNCTION(S) ]-------------#
+    
+    @property
+    def labelCounts(self) -> dict:
+        labelCounts = {}
+        for i in self._heap:
+            if(i[1] in labelCounts):
+                labelCounts[i[1]] += 1
+            else:
+                labelCounts[i[1]] = 1
+        return labelCounts
+    
+    def heappush(self, distance, label):
+
+        if(len(self._heap) < self.k):
+            heapq.heappush(self._heap, (-distance, label))
+
+        if(len(self._heap) >= self.k and abs(self._heap[0][0]) > distance):
+            heapq.heappop(self._heap)
+            heapq.heappush(self._heap, (-distance, label))
+
+    def clearHeap(self):
+
+        self._heap = []
+
+    def prediction(self, expected):
+        maxCount = 0
+        predicted = 10
+
+        lCounts = self.labelCounts
+        for l in lCounts:
+            if(lCounts[l] > maxCount):
+                predicted = l
+                maxCount = lCounts[l]
+
+        self._predictions.append((predicted, expected))
+        if(predicted == expected):
+            self.correct += 1
+
+        return predicted
+
 #-------------[ MODULE FUNCTION(S) ]-------------#
 
-def kEval(k: int) -> float:
+def kEval(ks: list[KResult]) -> float:
 
-    print(f"k = {k}")
-
-    correct = 0
+    i = 0
     for image, label in testSet:
 
-        topK = []
+        j = 0
+        for tImage, tLabel in trainSet:
 
-        for i in range(len(trainSet)):
-            distance = torch.norm(image - trainSet[i][0])
-            if(i < k):
-                heapq.heappush(topK, (-distance, trainSet[i][1]))
-            if(i >= k and abs(topK[0][0]) > distance):
-                heapq.heappop(topK)
-                heapq.heappush(topK, (-distance, trainSet[i][1]))
+            distance = torch.norm(image - tImage)
+            
+            for k in ks:
+                k.heappush(distance, tLabel)
 
-        labelCounts = {}
-        for i in range(k):
-            if(topK[i][1] in labelCounts):
-                labelCounts[topK[i][1]] += 1
-            else:
-                labelCounts[topK[i][1]] = 1
+            j += 1
 
-        maxCount = 0
-        maxLabel = 10
-        for l in labelCounts:
-            if(labelCounts[l] > maxCount):
-                maxLabel = l
-                maxCount = labelCounts[l]
+        for k in ks:
+            k.prediction(label)
+            k.clearHeap()
 
-        print(f"Predicted: {maxLabel}, Actual: {label}")
+        i += 1
 
-        correct += (1 if maxLabel == label else 0)
-
-    print(f"Correct: {correct}, Test Size: {len(testSet)}")
-    return correct / len(testSet)
-
-def kEvals(ks: list[int]|tuple[int]) -> int:
-    """
-    Returns the most accurate k given a set of k's to test.
-    """
-
-    results = []
-    
     for k in ks:
-        results.append(kEval(k))
-    optimal = ks[max(range(len(results)), key=results.__getitem__)]
+        k.fullPrint(len(testSet))
 
-    for k, r in zip(ks, results):
-        print(f"{k}-NN resulted in an accuracy of... {r:.5f}")
-    print(optimal)
-
-    return optimal
+    for k in ks:
+        k.printSummary(len(testSet))

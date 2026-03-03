@@ -5,4 +5,10 @@ from KNN.Core import *
 #-------------[ RUN ]-------------#
 
 def run() -> None:
-    kEvals([1, 5, 10, 20, 30])
+    kEval([
+        KResult(1),
+        KResult(5),
+        KResult(10),
+        KResult(20),
+        KResult(30)
+    ])
